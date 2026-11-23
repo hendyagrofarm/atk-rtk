@@ -81,7 +81,7 @@
                                 </td>
 
                                 <td class="px-4 py-2.5 text-[11px] text-slate-700">
-                                    {{ $request->user?->name ?? '-' }}
+                                    @include('partials.requester', ['request' => $request, 'withDepartment' => true])
                                 </td>
 
                                 <td class="px-4 py-2.5 text-[11px] text-slate-600">
@@ -196,7 +196,7 @@
                                 </td>
 
                                 <td class="px-4 py-2.5 text-[11px] text-slate-700">
-                                    {{ $request->user?->name ?? '-' }}
+                                    @include('partials.requester', ['request' => $request, 'withDepartment' => true])
                                 </td>
 
                                 <td class="px-4 py-2.5 text-[11px] text-slate-700">

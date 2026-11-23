@@ -73,7 +73,7 @@ class StockOutReportExport implements FromCollection, WithHeadings, WithCustomSt
                     $requestItem->warehouse?->name ?? '-',
                     $requestItem->warehouse?->code ?? '-',
                     $requestItem->approved_at?->format('d/m/Y H:i') ?? '-',
-                    $requestItem->user?->name ?? '-',
+                    $requestItem->requester_name . ($requestItem->is_guest ? ' (tanpa login)' : ''),
                     $detail->item?->code ?? '-',
                     $detail->item?->name ?? '-',
                     $detail->item?->category?->name ?? '-',

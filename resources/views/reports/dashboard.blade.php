@@ -239,7 +239,7 @@
                                     </td>
 
                                     <td class="px-4 py-2.5 text-[11px] text-slate-600">
-                                        {{ $requestItem->user->name ?? '-' }}
+                                        @include('partials.requester', ['request' => $requestItem])
                                     </td>
 
                                     <td class="px-4 py-2.5">

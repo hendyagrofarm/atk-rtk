@@ -17,6 +17,11 @@
                        class="inline-flex items-center rounded-md bg-emerald-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800">
                         Buat Pengajuan
                     </a>
+
+                    <a href="{{ route('staff.requests.scan') }}"
+                       class="inline-flex items-center rounded-md bg-[#2C87B8] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#236d95]">
+                        Scan Barcode
+                    </a>
                 @endif
 
                 <a href="{{ route('staff.requests.custom.create') }}"

@@ -31,6 +31,7 @@ class Request extends Model
         'request_number',
         'request_date',
         'request_type',
+        'is_guest',
         'status',
         'note',
         'department',
@@ -72,6 +73,7 @@ class Request extends Model
         'bast_date' => 'date',
         'received_at' => 'datetime',
         'received_on_behalf' => 'boolean',
+        'is_guest' => 'boolean',
         'estimated_total' => 'decimal:2',
     ];
 
@@ -223,6 +225,26 @@ class Request extends Model
     public function receiverName(): ?string
     {
         return filled($this->pic_name) ? $this->pic_name : $this->user?->name;
+    }
+
+    /**
+     * Nama pengaju untuk tampilan: nama tamu (tanpa login) atau user pembuat.
+     */
+    public function getRequesterNameAttribute(): string
+    {
+        if ($this->is_guest) {
+            return (string) ($this->pic_name ?: '-');
+        }
+
+        return $this->user?->name ?? '-';
+    }
+
+    /**
+     * Pengajuan dari halaman publik tanpa login.
+     */
+    public function isGuestRequest(): bool
+    {
+        return (bool) $this->is_guest;
     }
 
     /**

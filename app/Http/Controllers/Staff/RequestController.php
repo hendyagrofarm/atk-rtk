@@ -14,7 +14,9 @@ use Illuminate\Support\Facades\DB;
 use App\Support\ApprovalChain;
 use App\Support\Fulfillment;
 use App\Support\SignatureStore;
+use App\Support\RequestNumber;
 use App\Support\RequestTimeline;
+use App\Support\StockRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -179,48 +181,12 @@ class RequestController extends Controller
         */
         try {
             DB::transaction(function () use ($validated, $user) {
-                $pengajuan = Pengajuan::create([
-                    'request_number' => $this->generateRequestNumber(),
-                    'request_date' => now()->toDateString(),
-                    'request_type' => 'stock',
+                StockRequest::create([
                     'user_id' => $user->id,
                     'entity_id' => $validated['entity_id'],
                     'warehouse_id' => $validated['warehouse_id'],
-                    'approver_id' => null,
-                    'status' => 'pending',
                     'note' => $validated['note'] ?? null,
-                    'estimated_total' => null,
-                    'approver_note' => null,
-                    'approved_at' => null,
-                ]);
-
-                foreach ($validated['items'] as $item) {
-                    /*
-                     * Catat stok lokasi saat pengajuan dibuat untuk laporan KPI.
-                     * Kekurangan = jumlah diminta yang tidak tertutup stok tersedia.
-                     */
-                    $stockAtRequest = (int) \App\Models\ItemStock::query()
-                        ->where('entity_id', $validated['entity_id'])
-                        ->where('warehouse_id', $validated['warehouse_id'])
-                        ->where('item_id', $item['item_id'])
-                        ->value('current_stock');
-
-                    RequestDetail::create([
-                        'request_id' => $pengajuan->id,
-                        'item_id' => $item['item_id'],
-                        'custom_item_name' => null,
-                        'custom_category' => null,
-                        'specification' => null,
-                        'quantity' => $item['quantity'],
-                        'stock_at_request' => $stockAtRequest,
-                        'shortage_quantity' => max(0, (int) $item['quantity'] - $stockAtRequest),
-                        'approved_quantity' => 0,
-                        'unit' => null,
-                        'estimated_price' => null,
-                        'product_url' => null,
-                        'note' => $item['note'] ?? null,
-                    ]);
-                }
+                ], $validated['items']);
             });
 
             return redirect()
@@ -469,7 +435,7 @@ class RequestController extends Controller
                     });
 
                 $pengajuan = Pengajuan::create([
-                    'request_number' => $this->generateRequestNumber(),
+                    'request_number' => RequestNumber::next(),
                     'request_date' => now()->toDateString(),
                     'request_type' => 'custom',
                     'user_id' => $user->id,
@@ -581,29 +547,5 @@ class RequestController extends Controller
                 'fulfillmentComplete' => Fulfillment::isComplete($request),
             ]
         );
-    }
-
-    private function generateRequestNumber(): string
-    {
-        $date = now()->format('Ymd');
-
-        $lastRequest = Pengajuan::query()
-            ->where(
-                'request_number',
-                'like',
-                'PGJ-' . $date . '-%'
-            )
-            ->lockForUpdate()
-            ->orderByDesc('request_number')
-            ->first();
-
-        $nextNumber = $lastRequest
-            ? ((int) substr($lastRequest->request_number, -4)) + 1
-            : 1;
-
-        return 'PGJ-'
-            . $date
-            . '-'
-            . str_pad($nextNumber, 4, '0', STR_PAD_LEFT);
     }
 }

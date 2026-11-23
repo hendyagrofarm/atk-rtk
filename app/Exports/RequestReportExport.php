@@ -73,7 +73,7 @@ class RequestReportExport implements FromCollection, WithHeadings, WithCustomSta
                     $requestItem->warehouse?->name ?? '-',
                     $requestItem->warehouse?->code ?? '-',
                     $requestItem->request_date?->format('d/m/Y') ?? '-',
-                    $requestItem->user?->name ?? '-',
+                    $requestItem->requester_name . ($requestItem->is_guest ? ' (tanpa login)' : ''),
                     $detail->item?->code ?? 'CUSTOM',
                     $detail->item?->name ?? $detail->custom_item_name ?? '-',
                     $detail->item?->category?->name ?? $detail->custom_category ?? '-',

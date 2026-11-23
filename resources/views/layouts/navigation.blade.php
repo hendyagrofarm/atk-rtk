@@ -560,6 +560,32 @@
                                 </span>
                             </a>
 
+                            {{-- Pengajuan via Scan Barcode --}}
+                            <a
+                                href="{{ route('staff.requests.scan') }}"
+                                class="{{ $navItemClass(
+                                    request()->routeIs('staff.requests.scan')
+                                ) }}"
+                            >
+                                <svg
+                                    class="h-[17px] w-[17px] shrink-0"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.8"
+                                    viewBox="0 0 24 24"
+                                >
+                                    <path
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10.5 8v8M14 8v8M17 8v8"
+                                    />
+                                </svg>
+
+                                <span class="truncate">
+                                    Scan Barcode
+                                </span>
+                            </a>
+
                             {{-- Pengajuan Custom --}}
                             <a
                                 href="{{ route('staff.requests.custom.create') }}"

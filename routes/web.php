@@ -9,11 +9,13 @@ use App\Http\Controllers\EntityController;
 use App\Http\Controllers\BastController;
 use App\Http\Controllers\FpbController;
 use App\Http\Controllers\FulfillmentController;
+use App\Http\Controllers\GuestRequestController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\KpiReportController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\Staff\RequestController as StaffRequestController;
+use App\Http\Controllers\Staff\ScanRequestController;
 use App\Http\Controllers\StockInController;
 use App\Http\Controllers\StockOutController;
 use App\Http\Controllers\StockAuditController;
@@ -37,6 +39,23 @@ Route::get('/', function () {
     }
 
     return redirect()->route('login');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Ambil Barang tanpa login (publik)
+|--------------------------------------------------------------------------
+| Pengajuan dari stok oleh karyawan tanpa akun. Tersimpan pending dan
+| wajib di-ACC admin/approver. Dibatasi per IP agar tidak di-spam.
+*/
+Route::prefix('ambil-barang')->name('guest-requests.')->group(function () {
+    Route::get('/', [GuestRequestController::class, 'create'])->name('create');
+    Route::get('/lookup', [GuestRequestController::class, 'lookup'])
+        ->middleware('throttle:60,1')->name('lookup');
+    Route::post('/', [GuestRequestController::class, 'store'])
+        ->middleware('throttle:20,1')->name('store');
+    Route::get('/status', [GuestRequestController::class, 'status'])
+        ->middleware('throttle:30,1')->name('status');
 });
 
 /*
@@ -246,6 +265,22 @@ Route::middleware(['auth', 'verified', 'role:staff'])
             '/requests',
             [StaffRequestController::class, 'store']
         )->name('requests.store');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Pengajuan dari Stok via Scan Barcode
+        |--------------------------------------------------------------------------
+        | Hasil scan dikirim ke requests.store (pengajuan stok berstatus pending).
+        */
+        Route::get(
+            '/requests/scan',
+            [ScanRequestController::class, 'create']
+        )->name('requests.scan');
+
+        Route::get(
+            '/requests/scan/lookup',
+            [ScanRequestController::class, 'lookup']
+        )->middleware('throttle:120,1')->name('requests.scan.lookup');
     });
 
 /*

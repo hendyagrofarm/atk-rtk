@@ -52,6 +52,7 @@
         if ($user->role === 'staff') {
             $quickMenus = [
                 ['title' => 'Pengajuan dari Stok', 'description' => 'Ajukan barang yang tersedia.', 'route' => route('staff.requests.create'), 'color' => 'bg-[#08B05A]'],
+                ['title' => 'Scan Barcode', 'description' => 'Ambil barang dengan scan barcode.', 'route' => route('staff.requests.scan'), 'color' => 'bg-[#2C87B8]'],
                 ['title' => 'Pengajuan Baru / Custom', 'description' => 'Ajukan barang yang belum tersedia.', 'route' => route('staff.requests.custom.create'), 'color' => 'bg-[#F4B400]'],
                 ['title' => 'Pengajuan Saya', 'description' => 'Lacak seluruh riwayat pengajuan.', 'route' => route('staff.requests.index'), 'color' => 'bg-[#1FA8C9]'],
             ];

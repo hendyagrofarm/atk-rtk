@@ -140,7 +140,8 @@ class DashboardController extends Controller
             $awaiting = Pengajuan::query()
                 ->with(['user.position', 'approvals', 'entity'])
                 ->where('status', 'pending')
-                ->where('user_id', '!=', $user->id)
+                // Pengajuan tanpa login (user_id null) tetap ikut; "!=" saja akan membuangnya.
+                ->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', '!=', $user->id))
                 ->visibleToApprover($user)
                 ->oldest()
                 ->get()

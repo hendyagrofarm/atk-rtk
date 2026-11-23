@@ -120,7 +120,7 @@
                                             <p class="text-[9px] text-slate-500">{{ $requestItem->warehouse?->code ?? '-' }}</p>
                                         </td>
                                         <td rowspan="{{ $rowspan }}" class="px-4 py-2.5 align-top text-[11px]">{{ $requestItem->approved_at?->format('d/m/Y H:i') ?? '-' }}</td>
-                                        <td rowspan="{{ $rowspan }}" class="px-4 py-2.5 align-top text-[11px]">{{ $requestItem->user?->name ?? '-' }}</td>
+                                        <td rowspan="{{ $rowspan }}" class="px-4 py-2.5 align-top text-[11px]">@include('partials.requester', ['request' => $requestItem, 'withDepartment' => true])</td>
                                     @endif
 
                                     <td class="px-4 py-2.5">

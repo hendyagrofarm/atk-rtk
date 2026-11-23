@@ -107,6 +107,12 @@
                 'color' => 'bg-[#08B05A]',
             ],
             [
+                'title' => 'Scan Barcode',
+                'description' => 'Ambil barang dengan scan barcode.',
+                'route' => route('staff.requests.scan'),
+                'color' => 'bg-[#2C87B8]',
+            ],
+            [
                 'title' => 'Pengajuan Baru / Custom',
                 'description' => 'Ajukan barang yang belum tersedia.',
                 'route' => route('staff.requests.custom.create'),
@@ -396,7 +402,7 @@
                                         </td>
 
                                         <td class="whitespace-nowrap px-4 py-3 text-[12px] text-slate-600">
-                                            {{ $request->user->name ?? '-' }}
+                                            @include('partials.requester', ['request' => $request])
                                         </td>
 
                                         <td class="whitespace-nowrap px-4 py-3 text-center">
