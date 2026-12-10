@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Bukti Pengeluaran {{ $stockOut->issue_number }}</title>
+    @include('partials.favicon')
 
     <style>
         @page {

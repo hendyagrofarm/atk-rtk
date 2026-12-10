@@ -423,4 +423,15 @@ class GuestRequestTest extends TestCase
             ->assertOk()
             ->assertSee(route('warehouses.qr', $this->gudang), false);
     }
+    public function test_halaman_memakai_favicon_logo(): void
+    {
+        $this->get(route('guest-requests.create'))
+            ->assertOk()
+            ->assertSee(asset('favicon.ico') . '?v=', false)
+            ->assertSee(asset('apple-touch-icon.png') . '?v=', false);
+
+        $this->get(route('login'))->assertOk()->assertSee(asset('favicon-32.png') . '?v=', false);
+
+        $this->assertGreaterThan(0, filesize(public_path('favicon.ico')));
+    }
 }
