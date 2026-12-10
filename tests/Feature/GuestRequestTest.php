@@ -112,8 +112,9 @@ class GuestRequestTest extends TestCase
 
     public function test_pengajuan_tanpa_login_tersimpan_pending_dan_stok_tidak_berkurang(): void
     {
+        // Kembali ke lokasi yang sama agar karyawan berikutnya tidak perlu scan QR ulang.
         $this->post(route('guest-requests.store'), $this->payload())
-            ->assertRedirect(route('guest-requests.create'))
+            ->assertRedirect(route('guest-requests.create', ['entitas' => 'ENT1', 'gudang' => 'GA']))
             ->assertSessionHas('submitted_number');
 
         $pengajuan = Pengajuan::with('details')->sole();
@@ -270,5 +271,156 @@ class GuestRequestTest extends TestCase
             ->assertOk()
             ->assertSee('Budi Santoso')
             ->assertSee('Tanpa Login');
+    }
+
+    private function makeItem(string $code, string $name, int $stock, ?Warehouse $warehouse = null, bool $active = true): Item
+    {
+        $item = Item::forceCreate([
+            'category_id' => $this->item->category_id,
+            'code' => $code,
+            'name' => $name,
+            'unit' => 'pcs',
+            'type' => 'ATK',
+            'minimum_stock' => 0,
+            'current_stock' => $stock,
+            'is_active' => $active,
+        ]);
+
+        ItemStock::forceCreate([
+            'entity_id' => $this->entity->id,
+            'warehouse_id' => ($warehouse ?? $this->gudang)->id,
+            'item_id' => $item->id,
+            'current_stock' => $stock,
+            'minimum_stock' => 0,
+        ]);
+
+        return $item;
+    }
+
+    public function test_daftar_barang_hanya_yang_tersedia_tanpa_jumlah_stok(): void
+    {
+        $gudangLain = Warehouse::forceCreate(['code' => 'GB', 'name' => 'Gudang B', 'is_active' => true]);
+
+        $this->makeItem('BRG-KOSONG', 'Barang Kosong', 0);
+        $this->makeItem('BRG-OFF', 'Barang Nonaktif', 5, active: false);
+        $this->makeItem('BRG-LAIN', 'Barang Gudang Lain', 5, $gudangLain);
+        $pulpen = $this->makeItem('BRG-002', 'Pulpen', 3);
+
+        $response = $this->getJson(route('guest-requests.items', [
+            'entity_id' => $this->entity->id,
+            'warehouse_id' => $this->gudang->id,
+        ]))->assertOk();
+
+        $this->assertSame(['Kertas A4', 'Pulpen'], collect($response->json('items'))->pluck('name')->all());
+        $response->assertJsonPath('items.1', [
+            'id' => $pulpen->id,
+            'code' => 'BRG-002',
+            'name' => 'Pulpen',
+            'unit' => 'pcs',
+            'category' => 'Kertas',
+        ]);
+        $this->assertStringNotContainsString('stock', $response->getContent());
+    }
+
+    public function test_daftar_barang_memvalidasi_lokasi(): void
+    {
+        $this->getJson(route('guest-requests.items'))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['entity_id', 'warehouse_id']);
+    }
+
+    public function test_link_qr_memilih_perusahaan_dan_gudang_otomatis(): void
+    {
+        $this->get(route('guest-requests.create', ['entitas' => 'ENT1', 'gudang' => 'GA']))
+            ->assertOk()
+            ->assertSee('Lokasi dari QR')
+            ->assertSee('<option value="' . $this->entity->id . '" selected', false)
+            ->assertSee('<option value="' . $this->gudang->id . '" selected', false)
+            ->assertSee(json_encode(route('guest-requests.items'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT), false);
+
+        $this->get(route('guest-requests.create', ['entitas' => 'TIDAK-ADA', 'gudang' => 'GA']))
+            ->assertOk()
+            ->assertDontSee('Lokasi dari QR');
+    }
+
+    public function test_jumlah_melebihi_stok_ditolak_tanpa_menyebut_angka_stok(): void
+    {
+        $this->from(route('guest-requests.create'))
+            ->post(route('guest-requests.store'), $this->payload([
+                'items' => [['item_id' => $this->item->id, 'quantity' => 11]],
+            ]))
+            ->assertRedirect(route('guest-requests.create'))
+            ->assertSessionHasErrors([
+                'items.0.quantity' => 'Jumlah "Kertas A4" melebihi stok yang tersedia. Kurangi jumlahnya.',
+            ]);
+
+        $this->assertSame(0, Pengajuan::count());
+
+        $this->post(route('guest-requests.store'), $this->payload([
+            'items' => [['item_id' => $this->item->id, 'quantity' => 10]],
+        ]))->assertSessionHasNoErrors();
+
+        $this->assertSame(1, Pengajuan::count());
+    }
+
+    public function test_barang_kosong_atau_tanpa_stok_di_lokasi_ditolak(): void
+    {
+        $kosong = $this->makeItem('BRG-KOSONG', 'Barang Kosong', 0);
+        $gudangLain = Warehouse::forceCreate(['code' => 'GB', 'name' => 'Gudang B', 'is_active' => true]);
+        $lain = $this->makeItem('BRG-LAIN', 'Barang Gudang Lain', 5, $gudangLain);
+
+        $this->post(route('guest-requests.store'), $this->payload([
+            'items' => [
+                ['item_id' => $kosong->id, 'quantity' => 1],
+                ['item_id' => $lain->id, 'quantity' => 1],
+            ],
+        ]))->assertSessionHasErrors([
+            'items.0.quantity' => '"Barang Kosong" sedang kosong di gudang ini.',
+            'items.1.quantity' => '"Barang Gudang Lain" sedang kosong di gudang ini.',
+        ]);
+
+        $this->assertSame(0, Pengajuan::count());
+    }
+
+    public function test_admin_bisa_membuka_halaman_cetak_qr_gudang(): void
+    {
+        $tanpaStok = Entity::forceCreate(['code' => 'ENT2', 'name' => 'Entitas Dua', 'is_active' => true]);
+
+        $this->actingAs($this->makeUser('admin'))
+            ->get(route('warehouses.qr', $this->gudang))
+            ->assertOk()
+            ->assertSee('QR Ambil Barang')
+            ->assertSee('Entitas Satu')
+            ->assertDontSee($tanpaStok->name)
+            ->assertSee(e(route('guest-requests.create', ['entitas' => 'ENT1', 'gudang' => 'GA'])), false);
+    }
+
+    public function test_qr_gudang_tanpa_stok_menampilkan_semua_perusahaan_aktif(): void
+    {
+        $kosong = Warehouse::forceCreate(['code' => 'GK', 'name' => 'Gudang Kosong', 'is_active' => true]);
+        Entity::forceCreate(['code' => 'ENT2', 'name' => 'Entitas Dua', 'is_active' => true]);
+
+        $this->actingAs($this->makeUser('admin'))
+            ->get(route('warehouses.qr', $kosong))
+            ->assertOk()
+            ->assertSee('Entitas Satu')
+            ->assertSee('Entitas Dua');
+    }
+
+    public function test_staff_dan_tamu_tidak_bisa_membuka_halaman_cetak_qr(): void
+    {
+        $this->get(route('warehouses.qr', $this->gudang))->assertRedirect(route('login'));
+
+        $this->actingAs($this->makeUser('staff'))
+            ->get(route('warehouses.qr', $this->gudang))
+            ->assertForbidden();
+    }
+
+    public function test_daftar_gudang_menampilkan_tombol_cetak_qr(): void
+    {
+        $this->actingAs($this->makeUser('admin'))
+            ->get(route('warehouses.index'))
+            ->assertOk()
+            ->assertSee(route('warehouses.qr', $this->gudang), false);
     }
 }

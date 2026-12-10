@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Entity;
+use App\Models\ItemStock;
 use App\Models\Warehouse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -46,6 +48,33 @@ class WarehouseController extends Controller
                 'status'
             )
         );
+    }
+
+    /**
+     * Halaman cetak QR "Ambil Barang" untuk gudang ini, satu QR per perusahaan.
+     * QR membuka /ambil-barang dengan perusahaan dan gudang sudah terpilih.
+     */
+    public function qr(Request $request, Warehouse $warehouse)
+    {
+        $entityIdsWithStock = ItemStock::query()
+            ->where('warehouse_id', $warehouse->id)
+            ->distinct()
+            ->pluck('entity_id');
+
+        $entities = Entity::query()
+            ->where('is_active', true)
+            // Utamakan perusahaan yang punya stok di gudang ini; bila belum ada, tampilkan semua.
+            ->when($entityIdsWithStock->isNotEmpty(), fn ($query) => $query->whereIn('id', $entityIdsWithStock))
+            ->when($request->filled('entitas'), fn ($query) => $query->where('code', $request->query('entitas')))
+            ->orderBy('code')
+            ->get();
+
+        $cards = $entities->map(fn (Entity $entity) => [
+            'entity' => $entity,
+            'url' => route('guest-requests.create', ['entitas' => $entity->code, 'gudang' => $warehouse->code]),
+        ]);
+
+        return view('warehouses.qr', compact('warehouse', 'cards'));
     }
 
     /**

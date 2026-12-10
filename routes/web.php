@@ -52,6 +52,8 @@ Route::prefix('ambil-barang')->name('guest-requests.')->group(function () {
     Route::get('/', [GuestRequestController::class, 'create'])->name('create');
     Route::get('/lookup', [GuestRequestController::class, 'lookup'])
         ->middleware('throttle:60,1')->name('lookup');
+    Route::get('/items', [GuestRequestController::class, 'items'])
+        ->middleware('throttle:60,1')->name('items');
     Route::post('/', [GuestRequestController::class, 'store'])
         ->middleware('throttle:20,1')->name('store');
     Route::get('/status', [GuestRequestController::class, 'status'])
@@ -128,6 +130,9 @@ Route::middleware(['auth', 'verified', 'role:super_admin,admin'])->group(functio
     */
     Route::resource('warehouses', WarehouseController::class)
         ->except(['show']);
+
+    Route::get('/warehouses/{warehouse}/qr', [WarehouseController::class, 'qr'])
+        ->name('warehouses.qr');
 
     Route::patch(
         '/warehouses/{warehouse}/toggle-status',

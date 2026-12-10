@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -29,10 +30,17 @@ class GuestRequestController extends Controller
     /** Nama field jebakan; manusia tidak melihatnya, bot biasanya mengisinya. */
     public const HONEYPOT = 'website';
 
-    public function create()
+    /**
+     * Halaman Ambil Barang. Bila dibuka dari QR gudang (?entitas=KODE&gudang=KODE),
+     * perusahaan dan gudang langsung terpilih dan daftar barang tersedia tampil.
+     */
+    public function create(Request $request)
     {
         $entities = Entity::query()->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']);
         $warehouses = Warehouse::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']);
+
+        $presetEntity = $entities->firstWhere('code', (string) $request->query('entitas'));
+        $presetWarehouse = $warehouses->firstWhere('code', (string) $request->query('gudang'));
 
         $oldItems = collect(old('items', []))
             ->filter(fn ($row) => is_array($row) && filled($row['item_id'] ?? null));
@@ -60,7 +68,37 @@ class GuestRequestController extends Controller
             ->filter()
             ->values();
 
-        return view('guest-requests.create', compact('entities', 'warehouses', 'cart'));
+        return view('guest-requests.create', compact('entities', 'warehouses', 'cart', 'presetEntity', 'presetWarehouse'));
+    }
+
+    /**
+     * Barang aktif yang stoknya ada di lokasi. Jumlah stok tidak dikirim ke publik.
+     */
+    public function items(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'entity_id' => ['required', 'integer', Rule::exists('entities', 'id')->where('is_active', true)],
+            'warehouse_id' => ['required', 'integer', Rule::exists('warehouses', 'id')->where('is_active', true)],
+        ]);
+
+        $items = Item::query()
+            ->with('category:id,name')
+            ->where('is_active', true)
+            ->whereHas('itemStocks', fn ($stock) => $stock
+                ->where('entity_id', $validated['entity_id'])
+                ->where('warehouse_id', $validated['warehouse_id'])
+                ->where('current_stock', '>', 0))
+            ->orderBy('name')
+            ->get(['id', 'category_id', 'code', 'name', 'unit'])
+            ->map(fn (Item $item) => [
+                'id' => $item->id,
+                'code' => $item->code,
+                'name' => $item->name,
+                'unit' => $item->unit,
+                'category' => $item->category?->name,
+            ]);
+
+        return response()->json(['items' => $items]);
     }
 
     public function lookup(Request $request): JsonResponse
@@ -131,6 +169,34 @@ class GuestRequestController extends Controller
             'items.*.quantity.max' => 'Jumlah diminta maksimal 1000.',
         ]);
 
+        // Jumlah tidak boleh melebihi stok lokasi. Pesan sengaja tidak menyebut angka stok.
+        $stocks = ItemStock::query()
+            ->where('entity_id', $validated['entity_id'])
+            ->where('warehouse_id', $validated['warehouse_id'])
+            ->whereIn('item_id', collect($validated['items'])->pluck('item_id'))
+            ->pluck('current_stock', 'item_id');
+
+        $itemNames = Item::query()
+            ->whereIn('id', collect($validated['items'])->pluck('item_id'))
+            ->pluck('name', 'id');
+
+        $stockErrors = [];
+
+        foreach ($validated['items'] as $index => $row) {
+            $available = (int) ($stocks[$row['item_id']] ?? 0);
+            $name = $itemNames[$row['item_id']] ?? 'Barang';
+
+            if ($available <= 0) {
+                $stockErrors["items.$index.quantity"] = "\"$name\" sedang kosong di gudang ini.";
+            } elseif ((int) $row['quantity'] > $available) {
+                $stockErrors["items.$index.quantity"] = "Jumlah \"$name\" melebihi stok yang tersedia. Kurangi jumlahnya.";
+            }
+        }
+
+        if ($stockErrors) {
+            throw ValidationException::withMessages($stockErrors);
+        }
+
         try {
             $pengajuan = DB::transaction(fn () => StockRequest::create([
                 'user_id' => null,
@@ -147,8 +213,14 @@ class GuestRequestController extends Controller
             return back()->withInput()->with('error', 'Pengajuan gagal dikirim. Silakan coba kembali.');
         }
 
+        // Kembali ke lokasi yang sama agar karyawan berikutnya tidak perlu scan QR ulang.
+        $pengajuan->loadMissing(['entity:id,code', 'warehouse:id,code']);
+
         return redirect()
-            ->route('guest-requests.create')
+            ->route('guest-requests.create', [
+                'entitas' => $pengajuan->entity?->code,
+                'gudang' => $pengajuan->warehouse?->code,
+            ])
             ->with('submitted_number', $pengajuan->request_number);
     }
 

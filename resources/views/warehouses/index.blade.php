@@ -402,6 +402,28 @@
                                             </svg>
                                         </a>
 
+                                        {{-- Cetak QR Ambil Barang --}}
+                                        <a
+                                            href="{{ route('warehouses.qr', $warehouse) }}"
+                                            target="_blank"
+                                            title="Cetak QR Ambil Barang"
+                                            class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100"
+                                        >
+                                            <svg
+                                                class="h-3.5 w-3.5"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                stroke-width="1.8"
+                                                viewBox="0 0 24 24"
+                                            >
+                                                <path
+                                                    stroke-linecap="round"
+                                                    stroke-linejoin="round"
+                                                    d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h2v2h-2v-2Zm4 0h2v2h-2v-2Zm-4 4h2v2h-2v-2Zm4 4v-2h2v2h-2Z"
+                                                />
+                                            </svg>
+                                        </a>
+
                                         {{-- Toggle status --}}
                                         <form
                                             action="{{ route('warehouses.toggle-status', $warehouse) }}"

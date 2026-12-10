@@ -6,6 +6,7 @@
     <script type="application/json" id="scan-config">
         {!! json_encode([
             'lookupUrl' => route('guest-requests.lookup'),
+            'itemsUrl' => route('guest-requests.items'),
             'cart' => $cart,
         ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
     </script>
@@ -64,6 +65,12 @@
                             <p class="text-[11px] text-slate-500">Isi sesuai identitas Anda. Admin akan mencocokkan saat penyerahan barang.</p>
                         </div>
 
+                        @if ($presetEntity && $presetWarehouse)
+                            <div class="mx-4 mt-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">
+                                Lokasi dari QR: <strong>{{ $presetEntity->code }} - {{ $presetWarehouse->name }}</strong>
+                            </div>
+                        @endif
+
                         <div class="grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-2">
                             <div>
                                 <label for="guest_name" class="mb-1.5 block text-[11px] font-semibold text-slate-700">Nama Lengkap *</label>
@@ -85,7 +92,7 @@
                                         class="block w-full rounded-md border-slate-300 px-3 py-1.5 text-xs">
                                     <option value="">-- Pilih --</option>
                                     @foreach ($entities as $entity)
-                                        <option value="{{ $entity->id }}" @selected((string) old('entity_id') === (string) $entity->id)>
+                                        <option value="{{ $entity->id }}" @selected((string) old('entity_id', $presetEntity?->id) === (string) $entity->id)>
                                             {{ $entity->code }} - {{ $entity->name }}
                                         </option>
                                     @endforeach
@@ -98,7 +105,7 @@
                                         class="block w-full rounded-md border-slate-300 px-3 py-1.5 text-xs">
                                     <option value="">-- Pilih --</option>
                                     @foreach ($warehouses as $warehouse)
-                                        <option value="{{ $warehouse->id }}" @selected((string) old('warehouse_id') === (string) $warehouse->id)>
+                                        <option value="{{ $warehouse->id }}" @selected((string) old('warehouse_id', $presetWarehouse?->id) === (string) $warehouse->id)>
                                             {{ $warehouse->code }} - {{ $warehouse->name }}
                                         </option>
                                     @endforeach
@@ -107,14 +114,37 @@
                         </div>
                     </div>
 
-                    {{-- Scan --}}
+                    {{-- Daftar barang tersedia --}}
                     <div class="overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm">
                         <div class="border-b border-slate-200 px-4 py-3">
-                            <h2 class="text-sm font-bold text-slate-800">2. Scan Barang</h2>
-                            <p class="text-[11px] text-slate-500">Scan barcode pada barang atau rak, atau ketik kodenya.</p>
+                            <h2 class="text-sm font-bold text-slate-800">2. Pilih Barang</h2>
+                            <p class="text-[11px] text-slate-500">Hanya barang yang tersedia di gudang ini yang ditampilkan.</p>
                         </div>
 
-                        <div class="space-y-3 px-4 py-4">
+                        <div class="space-y-2 px-4 py-3">
+                            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                <label class="sr-only" for="item-search">Cari barang</label>
+                                <input type="search" id="item-search" placeholder="Cari nama barang..."
+                                       class="block w-full rounded-md border-slate-300 px-3 py-1.5 text-xs sm:col-span-2">
+                                <label class="sr-only" for="item-category">Kategori</label>
+                                <select id="item-category" class="block w-full rounded-md border-slate-300 px-3 py-1.5 text-xs">
+                                    <option value="">Semua kategori</option>
+                                </select>
+                            </div>
+
+                            <p id="item-list-status" class="hidden py-4 text-center text-[11px] text-slate-500"></p>
+                        </div>
+
+                        <ul id="item-list" class="max-h-96 divide-y divide-slate-100 overflow-y-auto border-t border-slate-100"></ul>
+                    </div>
+
+                    {{-- Scan (opsional) --}}
+                    <details class="overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm">
+                        <summary class="cursor-pointer px-4 py-3 text-xs font-semibold text-slate-700">
+                            Atau scan barcode / ketik kode barang
+                        </summary>
+
+                        <div class="space-y-3 border-t border-slate-200 px-4 py-4">
                             <div id="scan-insecure" class="hidden rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
                                 Kamera hanya bisa dipakai bila halaman dibuka lewat HTTPS. Gunakan kolom kode di bawah.
                             </div>
@@ -147,26 +177,28 @@
                                     </button>
                                 </div>
                             </div>
-
-                            <div id="scan-status" class="hidden" role="status" aria-live="polite"></div>
                         </div>
-                    </div>
+                    </details>
                 </div>
 
                 {{-- Keranjang --}}
-                <div class="h-fit overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm">
+                <div class="h-fit overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm lg:sticky lg:top-4">
                     <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3">
                         <div>
                             <h2 class="text-sm font-bold text-slate-800">3. Barang yang Diambil</h2>
-                            <p class="text-[11px] text-slate-500">Scan ulang barang yang sama untuk menambah jumlah.</p>
+                            <p class="text-[11px] text-slate-500">Atur jumlah dengan tombol &minus; / +.</p>
                         </div>
                         <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
                             <span id="scan-cart-count">0</span> barang
                         </span>
                     </div>
 
+                    <div class="px-4 pt-3">
+                        <div id="scan-status" class="hidden" role="status" aria-live="polite"></div>
+                    </div>
+
                     <div id="scan-cart-empty" class="px-4 py-8 text-center text-[11px] text-slate-500">
-                        Belum ada barang. Scan barcode untuk menambahkan.
+                        Belum ada barang. Pilih dari daftar barang tersedia.
                     </div>
 
                     <div id="scan-cart"></div>

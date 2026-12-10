@@ -143,6 +143,31 @@ if (root) {
         }).join('');
     };
 
+    /** Masukkan barang ke keranjang; barang yang sudah ada ditambah jumlahnya. */
+    const addItem = (item) => {
+        const existing = cart.find((row) => row.id === item.id);
+
+        if (existing) {
+            existing.quantity += 1;
+            existing.stock = item.stock ?? null;
+            existing.available = item.available;
+        } else {
+            cart.push({
+                id: item.id,
+                code: item.code,
+                name: item.name,
+                unit: item.unit,
+                stock: item.stock ?? null,
+                available: item.available,
+                quantity: 1,
+                note: '',
+            });
+        }
+
+        render();
+        setStatus(`${item.name} ditambahkan${existing ? ` (jumlah: ${existing.quantity})` : ''}.`, 'success');
+    };
+
     const addCode = async (rawCode) => {
         const code = String(rawCode || '').trim();
 
@@ -159,28 +184,7 @@ if (root) {
         busy = true;
 
         try {
-            const item = await lookup(code);
-            const existing = cart.find((row) => row.id === item.id);
-
-            if (existing) {
-                existing.quantity += 1;
-                existing.stock = item.stock;
-                existing.available = item.available;
-            } else {
-                cart.push({
-                    id: item.id,
-                    code: item.code,
-                    name: item.name,
-                    unit: item.unit,
-                    stock: item.stock,
-                    available: item.available,
-                    quantity: 1,
-                    note: '',
-                });
-            }
-
-            render();
-            setStatus(`${item.name} ditambahkan${existing ? ` (jumlah: ${existing.quantity})` : ''}.`, 'success');
+            addItem(await lookup(code));
             feedback(true);
         } catch (error) {
             setStatus(error.message, 'error');
@@ -337,13 +341,130 @@ if (root) {
     root.querySelector('form').addEventListener('submit', (event) => {
         if (cart.length === 0) {
             event.preventDefault();
-            setStatus('Keranjang masih kosong. Scan minimal satu barang.', 'error');
+            setStatus('Keranjang masih kosong. Pilih atau scan minimal satu barang.', 'error');
             return;
         }
         stopCamera();
     });
 
     window.addEventListener('pagehide', stopCamera);
+
+    /*
+     * Daftar barang tersedia (halaman Ambil Barang). Muncul bila config.itemsUrl
+     * ada: barang dengan stok di lokasi terpilih, bisa dicari dan difilter kategori.
+     */
+    const picker = {
+        list: document.getElementById('item-list'),
+        search: document.getElementById('item-search'),
+        category: document.getElementById('item-category'),
+        status: document.getElementById('item-list-status'),
+    };
+
+    if (config.itemsUrl && picker.list) {
+        let available = [];
+
+        const showPickerStatus = (message) => {
+            picker.status.textContent = message;
+            picker.status.classList.toggle('hidden', !message);
+        };
+
+        const renderPicker = () => {
+            const term = picker.search.value.trim().toLowerCase();
+            const category = picker.category.value;
+
+            const shown = available.filter((item) => (!category || item.category === category)
+                && (!term || item.name.toLowerCase().includes(term) || item.code.toLowerCase().includes(term)));
+
+            picker.list.innerHTML = shown.map((item) => {
+                const inCart = cart.find((row) => row.id === item.id);
+
+                return `
+                    <li class="flex items-center justify-between gap-2 px-3 py-2">
+                        <div class="min-w-0">
+                            <p class="truncate text-xs font-semibold text-slate-800">${escapeHtml(item.name)}</p>
+                            <p class="text-[10px] text-slate-500">${escapeHtml(item.category || 'Tanpa kategori')} &middot; ${escapeHtml(item.unit)}</p>
+                        </div>
+                        <button type="button" data-item-id="${item.id}"
+                                class="shrink-0 rounded-md px-3 py-1.5 text-[11px] font-semibold ${inCart ? 'border border-emerald-300 bg-emerald-50 text-emerald-700' : 'bg-emerald-600 text-white hover:bg-emerald-700'}">
+                            ${inCart ? `+1 (${inCart.quantity})` : 'Ambil'}
+                        </button>
+                    </li>`;
+            }).join('');
+
+            if (!locationSelected()) {
+                showPickerStatus('Pilih perusahaan dan gudang untuk melihat barang yang tersedia.');
+            } else if (available.length === 0) {
+                showPickerStatus('Belum ada barang yang tersedia di gudang ini.');
+            } else if (shown.length === 0) {
+                showPickerStatus('Tidak ada barang yang cocok dengan pencarian.');
+            } else {
+                showPickerStatus('');
+            }
+        };
+
+        const loadAvailable = async () => {
+            available = [];
+            picker.category.innerHTML = '<option value="">Semua kategori</option>';
+
+            if (!locationSelected()) {
+                renderPicker();
+                return;
+            }
+
+            showPickerStatus('Memuat daftar barang...');
+
+            try {
+                const params = new URLSearchParams({ entity_id: els.entity.value, warehouse_id: els.warehouse.value });
+                const response = await fetch(config.itemsUrl + '?' + params.toString(), {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                });
+
+                if (!response.ok) {
+                    throw new Error();
+                }
+
+                available = (await response.json()).items || [];
+            } catch (e) {
+                showPickerStatus('Daftar barang gagal dimuat. Muat ulang halaman.');
+                return;
+            }
+
+            [...new Set(available.map((item) => item.category).filter(Boolean))].sort().forEach((name) => {
+                const option = document.createElement('option');
+                option.value = name;
+                option.textContent = name;
+                picker.category.appendChild(option);
+            });
+
+            renderPicker();
+        };
+
+        picker.list.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-item-id]');
+
+            if (!button) {
+                return;
+            }
+
+            const item = available.find((row) => row.id === Number(button.dataset.itemId));
+
+            if (item) {
+                addItem({ ...item, stock: null, available: true });
+                renderPicker();
+            }
+        });
+
+        picker.search.addEventListener('input', renderPicker);
+        picker.category.addEventListener('change', renderPicker);
+        els.entity.addEventListener('change', loadAvailable);
+        els.warehouse.addEventListener('change', loadAvailable);
+        // Tombol pada daftar menampilkan jumlah di keranjang; segarkan saat keranjang berubah.
+        els.cartBody.addEventListener('click', () => setTimeout(renderPicker));
+        els.cartBody.addEventListener('change', () => setTimeout(renderPicker));
+
+        loadAvailable();
+    }
 
     render();
     refreshStocks();
